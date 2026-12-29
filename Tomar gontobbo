@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>তোমার গন্তব্য</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;700&display=swap');
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);--bg:#eef1ff;--card:#fff;--ink:#141a3a;--line:#cfd5f5;--a:#4338ca;--b:#0e7490;--hot:#be185d;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#090c1c;--card:#121735;--ink:#e8ebff;--line:#2a3266;--a:#6d5ef5;--b:#0891b2;--hot:#f472b6;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Hind Siliguri',sans-serif}
+main{max-width:520px;margin:auto;padding:14px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:26px;font-weight:700}h3{margin:16px 0 8px;font-weight:500}
+button,input,a.btn{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;text-decoration:none}
+input{width:100%;box-sizing:border-box;margin:4px 0}
+.on,.main{background:linear-gradient(120deg,var(--a),var(--b));color:#fff!important;border-color:transparent!important}
+nav{display:flex;gap:4px;overflow-x:auto;margin:12px 0}nav button{flex:1;white-space:nowrap}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin:8px 0}
+.grid .box{margin:0;cursor:pointer;text-align:left}
+.pic{height:72px;display:flex;align-items:center;justify-content:center;font-size:44px}.pic img{height:72px;border-radius:10px}
+.hot{color:var(--hot);font-weight:700}
+.muted{opacity:.75;font-size:13px}
+</style></head><body><main>
+<header><h1>তোমার গন্তব্য</h1><button id="loc" onclick="locate()" aria-label="লোকেশন সেট করুন">📍</button></header>
+<div id="where"></div><nav id="nav"></nav><div id="v"></div></main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, doc, getDocs, setDoc, addDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyC_CLxop9rjAKdWtSimOBe5XWztBJ6ti7w",
+  authDomain: "tomar-gontobbo.firebaseapp.com",
+  projectId: "tomar-gontobbo",
+  storageBucket: "tomar-gontobbo.firebasestorage.app",
+  messagingSenderId: "650502664519",
+  appId: "1:650502664519:web:38b6684ae6001644841c62",
+  measurementId: "G-H319BN4Z37"
+};[span_2](start_span)[span_2](end_span)
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+const DEFAULT_PRODUCTS = [
+  ['ইলেকট্রিক','LED বাল্ব',150,'রহিম ইলেকট্রিক','💡',40,0,0,'bulb light batti বাতি'],
+  ['ইলেকট্রিক','LED বাল্ব',140,'নিউ লাইট হাউস','💡',25,0,0,'bulb light batti বাতি'],
+  ['ইলেকট্রিক','মাল্টিপ্লাগ',220,'রহিম ইলেকট্রিক','🔌',12,0,0,'multiplug plug'],
+  ['মুদি','চাল ১ কেজি',75,'ভাই ভাই স্টোর','🍚',90,0,0,'chal chaal rice'],
+  ['সবজি','আলু ১ কেজি',30,'তাজা বাজার','🥔',70,0,0,'alu aloo potato sobji'],
+  ['মুরগি','ব্রয়লার ১ কেজি',180,'মা পোল্ট্রি','🐔',55,0,0,'broiler murgi chicken'],
+  ['ফার্নিচার','ল্যাপটপ টেবিল',2200,'ঘর ফার্নিচার','🪑',3,0,0,'laptop table tebil']
+];
+
+let S = { u:null, addr:'', help:'', cart:{}, o:[], p:DEFAULT_PRODUCTS };
+let adminUser = null, tab = 0, q = '', sel = null, msg = '', photo = '📦';
+const WAIT = 6e4;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#'+c.charCodeAt(0)+';');
+const saveLocal = () => { try { localStorage.tg3_local = JSON.stringify({ u:S.u, addr:S.addr, cart:S.cart }); } catch(e){} };
+const left = o => Math.max(0, Math.ceil((o.t+WAIT-Date.now())/1000));
+const pic = x => `<div class="pic">${String(x).startsWith('data:image/')?`<img src="${esc(x)}" alt="">`:esc(x)}</div>`;
+const stars = p => p[7] ? '★ '+(p[6]/p[7]).toFixed(1)+' ('+p[7]+')' : 'রেটিং নেই';
+
+try {
+  const loc = JSON.parse(localStorage.tg3_local || '{}');
+  if (loc.u) S.u = loc.u;
+  if (loc.addr) S.addr = loc.addr;
+  if (loc.cart) S.cart = loc.cart;
+} catch(e){}
+
+function dist(a,b){let r=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let d=r[0];r[0]=i;for(let j=1;j<=b.length;j++){const t=r[j];r[j]=Math.min(r[j]+1,r[j-1]+1,d+(a[i-1]==b[j-1]?0:1));d=t}}return r[b.length]}
+function score(p){const words=(p[0]+' '+p[1]+' '+p[3]+' '+p[8]).toLowerCase().split(/\s+/);let sum=0;for(const w of q.toLowerCase().trim().split(/\s+/).filter(Boolean)){const best=Math.min(...words.map(x=>x.includes(w)?0:dist(w,x)));if(best>(w.length<3?0:Math.ceil(w.length*.34)))return 99;sum+=best}return sum}
+
+window.res = () => {
+  const el = $('res'); if(!el) return;
+  const a = S.p.map((p,i)=>[p,i,score(p)]).filter(x=>x[2]<99).sort((x,y)=>x[2]-y[2]||y[0][5]-x[0][5]);
+  el.innerHTML = a.map(([p,i])=>`<button class="box" onclick="window.openSel(${i})">${pic(p[4])}<b>${esc(p[1])}</b><br>${esc(p[3])}<br>৳${p[2]}<br><small>${stars(p)}</small></button>`).join('') || 'কিছু পাওয়া যায়নি। অন্য নাম লিখুন।';
+};
+window.openSel = i => { sel = i; draw(); };
+window.clearSel = () => { sel = null; draw(); };
+window.setTab = i => { tab = i; sel = null; msg = ''; draw(); };
+window.setQ = v => { q = v; res(); };
+window.setAddr = v => { S.addr = v.trim(); saveLocal(); draw(); };
+
+window.locate = () => {
+  const fail = () => { msg='লোকেশন পাওয়া যায়নি। নিচে ঠিকানা লিখে দিন।'; tab=3; draw(); };
+  if(!navigator.geolocation) return fail();
+  navigator.geolocation.getCurrentPosition(g=>{ S.addr='https://maps.google.com/?q='+g.coords.latitude.toFixed(5)+','+g.coords.longitude.toFixed(5); msg=''; saveLocal(); draw(); }, fail, {timeout:8000});
+};
+
+window.signup = () => {
+  const n=$('un').value.trim(), ph=$('up').value.trim();
+  if(!n||ph.length<11){ msg='নাম আর ১১ সংখ্যার ফোন নম্বর দিন।'; return draw(); }
+  S.u = { n, ph, code:'TG'+Math.random().toString(36).slice(2,7).toUpperCase(), by:$('ur').value.trim() };
+  msg=''; saveLocal(); draw();
+};
+
+window.add = (i,d) => { const n=(S.cart[i]||0)+d; if(n>0)S.cart[i]=n; else delete S.cart[i]; saveLocal(); draw(); };
+
+window.place = async (cart) => {
+  if(!S.u){ msg='অর্ডার দিতে আগে একবার সাইন আপ করুন।'; tab=3; sel=null; return draw(); }
+  if(!S.addr){ msg='আগে 📍 চেপে লোকেশন দিন, বা ঠিকানা লিখুন।'; tab=3; sel=null; return draw(); }
+  const ids = Object.keys(cart); if(!ids.length) return;
+  const order = {
+    t:Date.now(), st:'new', q:{...cart}, r:{},
+    items:ids.map(i=>S.p[i][1]+' × '+cart[i]+' ('+S.p[i][3]+')').join(', '),
+    sum:ids.reduce((s,i)=>s+S.p[i][2]*cart[i],0),
+    n:S.u.n, ph:S.u.ph, ad:S.addr
+  };
+  try {
+    await addDoc(collection(db, 'orders'), order);
+    if(cart===S.cart) S.cart={};
+    sel=null; tab=2; msg='অর্ডার জমা হয়েছে।'; saveLocal(); draw();
+  } catch(e) {
+    msg='অর্ডার সেভ করা যায়নি (Firestore চালু/রুলস চেক করুন)।'; draw();
+  }
+};
+
+window.setOrderStatus = async (id, st) => {
+  const o = S.o.find(x=>x.id===id); if(!o) return;
+  if(st==='cancel' && !left(o)) return list();
+  const patch = { st };
+  if(st==='done'){
+    patch.d = Date.now();
+    for(const i in o.q){
+      if(S.p[i]){ S.p[i][5] += o.q[i]; await setDoc(doc(db,'products',String(i)),{row:S.p[i]}); }
+    }
+  }
+  await updateDoc(doc(db,'orders',id), patch);
+};
+
+window.rateOrder = async (id, i, n) => {
+  const o = S.o.find(x=>x.id===id); if(!o || o.r[i] || Date.now()-o.d>864e5) return;
+  const r = { ...o.r, [i]:n };
+  await updateDoc(doc(db,'orders',id), { r });
+  if(S.p[i]){
+    S.p[i][6] += n; S.p[i][7]++;
+    await setDoc(doc(db,'products',String(i)),{row:S.p[i]});
+  }
+};
+
+function card(o, man){
+  const s = left(o); let a;
+  if(o.st=='new') a = man ? `<a class="btn" href="tel:${esc(o.ph)}">কল করুন</a> <button class="main" onclick="window.setOrderStatus('${o.id}','ok')">কনফার্ম</button>` : (s?`<span class="hot">${s} সেকেন্ড</span> <button onclick="window.setOrderStatus('${o.id}','cancel')">বাতিল করুন</button>`:'কনফার্মের অপেক্ষায়');
+  else if(o.st=='ok') a = man ? `<button class="main" onclick="window.setOrderStatus('${o.id}','done')">ডেলিভারি হয়েছে</button>` : 'কনফার্ম হয়েছে, পথে আছে';
+  else a = o.st=='cancel' ? 'বাতিল হয়েছে' : 'ডেলিভারি হয়েছে';
+  if(!man && o.st=='done' && Date.now()-o.d<864e5) for(const i in o.q) if(S.p[i]) a += `<br>${esc(S.p[i][1])}: `+(o.r[i]?'★'.repeat(o.r[i]):[1,2,3,4,5].map(n=>`<button style="padding:2px 6px" onclick="window.rateOrder('${o.id}',${i},${n})">${n}★</button>`).join(''));
+  return `<div class="box"><b>${esc(o.items)}</b><br>মোট ৳${o.sum}<br>${esc(o.n)}, ${esc(o.ph)}<br>${/^https:\/\/maps/.test(o.ad)?`<a class="btn" target="_blank" rel="noopener" href="${esc(o.ad)}">ম্যাপে দেখুন</a>`:esc(o.ad)}<br>${a}</div>`;
+}
+
+window.list = () => {
+  const el = $('list'); if(!el) return;
+  const man = tab==4 && adminUser;
+  const a = S.o.filter(o=>!man || o.st=='ok' || o.st=='done' || (o.st=='new'&&!left(o)));
+  el.innerHTML = a.map(o=>card(o,man)).join('') || 'এখনো কোনো অর্ডার নেই।';
+};
+
+window.pick = f => {
+  if(!f) return;
+  const im = new Image();
+  im.onload = () => {
+    const c = document.createElement('canvas'), m = Math.min(im.width,im.height);
+    c.width = c.height = 140;
+    c.getContext('2d').drawImage(im,(im.width-m)/2,(im.height-m)/2,m,m,0,0,140,140);
+    photo = c.toDataURL('image/jpeg',.7);
+  };
+  im.src = URL.createObjectURL(f);
+};
+
+window.saveHelp = async v => {
+  S.help = v.trim();
+  if(!adminUser){ msg='হেল্পলাইন বদলাতে অ্যাডমিন লগইন লাগবে।'; return draw(); }
+  await setDoc(doc(db,'settings','main'),{help:S.help},{merge:true});
+  msg='হেল্পলাইন সেভ হয়েছে।'; draw();
+};
+
+window.addP = async () => {
+  if(!adminUser){ msg='পণ্য যোগ করতে অ্যাডমিন লগইন লাগবে।'; return draw(); }
+  const v = id => $(id).value.trim();
+  if(!v('c')||!v('n')||!v('s')||!(+v('r')>0)){ msg='চারটা ঘরই পূরণ করুন।'; return draw(); }
+  const idx = S.p.length;
+  const row = [v('c'),v('n'),+v('r'),v('s'),photo,0,0,0,v('k')];
+  await setDoc(doc(db,'products',String(idx)),{row});
+  photo='📦'; msg='পণ্য যোগ হয়েছে।'; draw();
+};
+
+window.adminLogin = async () => {
+  try {
+    await signInWithEmailAndPassword(auth, $('ae').value.trim(), $('ap').value);
+    msg='অ্যাডমিন লগইন সফল।'; draw();
+  } catch(e){ msg='লগইন ব্যর্থ। ইমেইল/পাসওয়ার্ড চেক করুন।'; draw(); }
+};
+window.adminLogout = async () => { await signOut(auth); tab=0; msg='লগআউট হয়েছে।'; draw(); };
+
+function draw(){
+  $('loc').className = S.addr ? 'main' : '';
+  $('where').textContent = S.addr ? 'ডেলিভারি লোকেশন সেট আছে' : '📍 চেপে লোকেশন দিন';
+  const count = Object.values(S.cart).reduce((a,b)=>a+b,0);
+  const tabs = adminUser ? ['হোম','কার্ট '+(count||''),'অর্ডার','প্রোফাইল','ডেলিভারি','অ্যাডমিন'] : ['হোম','কার্ট '+(count||''),'অর্ডার','প্রোফাইল'];
+  if(!adminUser && tab>=4) tab=0;
+  $('nav').innerHTML = tabs.map((x,i)=>`<button class="${i==tab?'on':''}" onclick="window.setTab(${i})">${x}</button>`).join('');
+  let h = msg ? `<div class="hot" role="status">${esc(msg)}</div>` : '';
+
+  if(sel!==null && S.p[sel]){
+    const p = S.p[sel];
+    h += `<div class="box">${pic(p[4])}<h3>${esc(p[1])}</h3>${esc(p[3])}, ৳${p[2]}<br>${stars(p)}<p><button class="main" onclick="window.place({${sel}:1})">সরাসরি অর্ডার</button> <button onclick="window.add(${sel},1)">কার্টে রাখুন ${S.cart[sel]?'('+S.cart[sel]+')':''}</button></p><button onclick="window.clearSel()">ফিরে যান</button></div>`;
+  } else if(tab==0){
+    h += `<input type="search" placeholder="কী লাগবে? যেমন বাল্ব, chal" value="${esc(q)}" oninput="window.setQ(this.value)"><div class="grid" id="res"></div>`;
+  } else if(tab==1){
+    const ids = Object.keys(S.cart);
+    h += ids.map(i=>S.p[i]?`<div class="box">${esc(S.p[i][1])}, ${esc(S.p[i][3])}<br>৳${S.p[i][2]} <button onclick="window.add(${i},-1)">−</button> ${S.cart[i]} <button onclick="window.add(${i},1)">+</button></div>`:'').join('') + (ids.length?`<button class="main" onclick="window.place(S.cart)">অর্ডার দিন, ৳${ids.reduce((s,i)=>s+(S.p[i]?S.p[i][2]*S.cart[i]:0),0)}</button>`:'কার্ট খালি। হোম থেকে পণ্য রাখুন।');
+  } else if(tab==2 || tab==4){
+    h += '<div id="list"></div>';
+  } else if(tab==3){
+    h += S.u ? `<div class="box"><b>${esc(S.u.n)}</b><br>${esc(S.u.ph)}</div><div class="box">রেফার কোড: <b>${esc(S.u.code)}</b></div>` : `<h3>সাইন আপ</h3><input id="un" placeholder="নাম"><input id="up" type="tel" placeholder="ফোন নম্বর"><input id="ur" placeholder="রেফার কোড (থাকলে)"><button class="main" onclick="window.signup()">সাইন আপ করুন</button>`;
+    h += `<h3>ঠিকানা</h3><input value="${esc(S.addr)}" placeholder="বাসা, রোড, এলাকা" onchange="window.setAddr(this.value)">`;
+    h += `<h3>কাস্টমার সার্ভিস</h3>` + (S.help?`<a class="btn" href="tel:${esc(S.help)}">কল করুন ${esc(S.help)}</a>`:'নম্বর শিগগিরই যোগ হবে।');
+    h += `<div class="box" style="margin-top:18px">` + (adminUser ? `অ্যাডমিন: <b>${esc(adminUser.email)}</b> <button onclick="window.adminLogout()">লগআউট</button>` : `<details><summary class="muted">অ্যাডমিন লগইন</summary><input id="ae" type="email" placeholder="অ্যাডমিন ইমেইল"><input id="ap" type="password" placeholder="পাসওয়ার্ড"><button class="main" onclick="window.adminLogin()">লগইন</button></details>`) + `</div>`;
+  } else {
+    h += `<h3>কাস্টমার সার্ভিস নম্বর</h3><input type="tel" value="${esc(S.help)}" placeholder="01XXXXXXXXX" onchange="window.saveHelp(this.value)">`;
+    h += `<h3>নতুন পণ্য</h3><input id="c" placeholder="দোকানের ধরন"><input id="n" placeholder="পণ্যের নাম"><input id="r" type="number" placeholder="দাম"><input id="s" placeholder="দোকানের নাম"><input id="k" placeholder="সার্চ শব্দ"><input type="file" accept="image/*" onchange="window.pick(this.files[0])"><button class="main" onclick="window.addP()">পণ্য যোগ করুন</button>`;
+  }
+  $('v').innerHTML = h; res(); list();
+}
+
+onAuthStateChanged(auth, u => { adminUser = u; draw(); });
+
+onSnapshot(collection(db,'products'), async snap => {
+  if(snap.empty){
+    S.p = DEFAULT_PRODUCTS;
+    draw();
+    return;
+  }
+  const rows = [];
+  snap.forEach(d => { const r = d.data().row; if(Array.isArray(r)) rows.push([Number(d.id)||rows.length, r]); });
+  rows.sort((a,b)=>a[0]-b[0]);
+  S.p = rows.map(x=>x[1]);
+  draw();
+});
+
+onSnapshot(doc(db,'settings','main'), d => { if(d.exists() && d.data().help) { S.help = d.data().help; draw(); } });
+onSnapshot(collection(db,'orders'), snap => {
+  const arr = [];
+  snap.forEach(d => arr.push({ id:d.id, ...d.data() }));
+  arr.sort((a,b)=>(b.t||0)-(a.t||0));
+  S.o = arr;
+  if(tab==2 || tab==4) list();
+}, () => {});
+
+draw();
+setInterval(()=>{ if(tab==2||tab==4) list(); },1000);
+</script></body></html>
+  
